@@ -103,6 +103,22 @@ export const MESSAGE_REGISTRY = {
       "en": "Delete",
       "zh": "删除"
     },
+    "deleteComplete": {
+      "en": "Delete complete",
+      "zh": "删除完成"
+    },
+    "deleteFailed": {
+      "en": "Failed to delete emails",
+      "zh": "邮件删除失败"
+    },
+    "deletePartial": {
+      "en": "{failed} of {total} emails could not be deleted",
+      "zh": "有 {failed}/{total} 封邮件删除失败"
+    },
+    "deleting": {
+      "en": "Deleting...",
+      "zh": "删除中..."
+    },
     "deleteMailTip": {
       "en": "Are you sure you want to delete mail?",
       "zh": "确定要删除邮件吗?"

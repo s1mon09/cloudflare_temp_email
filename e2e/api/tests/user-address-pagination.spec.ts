@@ -169,6 +169,33 @@ test.describe('User address pagination', () => {
       expect(userMails.count).toBe(1);
       expect(userMails.results[0].address).toBe(addresses[0].address);
 
+      const keywordMailsRes = await request.get(
+        `${WORKER_URL}/user_api/mails?limit=20&offset=0&keyword=Bound`,
+        { headers: { 'x-user-token': userJwt } },
+      );
+      expect(keywordMailsRes.ok()).toBe(true);
+      const keywordMails = await keywordMailsRes.json();
+      expect(keywordMails.count).toBe(1);
+      expect(keywordMails.results[0].id).toBe(userMails.results[0].id);
+
+      const missingKeywordMailsRes = await request.get(
+        `${WORKER_URL}/user_api/mails?limit=20&offset=0&keyword=missing-keyword`,
+        { headers: { 'x-user-token': userJwt } },
+      );
+      expect(missingKeywordMailsRes.ok()).toBe(true);
+      const missingKeywordMails = await missingKeywordMailsRes.json();
+      expect(missingKeywordMails.count).toBe(0);
+      expect(missingKeywordMails.results).toHaveLength(0);
+
+      const escapedKeywordMailsRes = await request.get(
+        `${WORKER_URL}/user_api/mails?limit=20&offset=0&keyword=${encodeURIComponent('%')}`,
+        { headers: { 'x-user-token': userJwt } },
+      );
+      expect(escapedKeywordMailsRes.ok()).toBe(true);
+      const escapedKeywordMails = await escapedKeywordMailsRes.json();
+      expect(escapedKeywordMails.count).toBe(0);
+      expect(escapedKeywordMails.results).toHaveLength(0);
+
       const filteredOutsiderMailsRes = await request.get(
         `${WORKER_URL}/user_api/mails?limit=20&offset=0&address=${encodeURIComponent(outsider.address)}`,
         { headers: { 'x-user-token': userJwt } },

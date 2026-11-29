@@ -262,7 +262,7 @@ print(response.json())  # {"success": True}
 
 ### User Mail List
 
-Supports `address` filter
+Supports `address` and `keyword` filters. `keyword` performs a fuzzy match against the sender and raw email content.
 
 ```python
 import requests
@@ -273,7 +273,9 @@ querystring = {
     "limit":"20",
     "offset":"0",
     # address is optional parameter
-    "address":"xxxx@awsl.uk"
+    "address":"xxxx@awsl.uk",
+    # keyword is optional parameter
+    "keyword":"verification"
 }
 
 headers = {
@@ -288,4 +290,4 @@ print(response.json())
 
 **Note**: `/user_api/mails` also returns raw RFC822 content from storage; parse it in your client to extract `subject`, `text`, and `html`.
 
-**Note**: Keyword filtering has been removed from the backend API. If you need to filter emails by content, please use the frontend filter input in the UI, which filters the currently displayed page.
+**Note**: `keyword` filters the current server-side query result and can be combined with pagination and the `address` filter.

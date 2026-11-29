@@ -42,6 +42,17 @@ const { t } = useScopedI18n('views.index.SimpleIndex')
 // 未读角标：标题 / favicon 展示未读数（需开启「邮件已读状态」）
 const { setUnreadCount, clearUnreadBadge } = useUnreadBadge()
 
+const revokeMailAttachments = (mail) => {
+  mail?.attachments?.forEach((attachment) => {
+    if (attachment?.url) URL.revokeObjectURL(attachment.url)
+  })
+}
+
+const replaceCurrentMail = (mail) => {
+  revokeMailAttachments(currentMail.value)
+  currentMail.value = mail
+}
+
 // 复制地址；成功后按钮原地显示「已复制」，避免弹窗打扰
 const addressCopied = ref(false)
 let addressCopiedTimer = null
@@ -57,7 +68,7 @@ const copyAddress = async () => {
 }
 
 // 获取邮件数据；列表区域使用局部加载态，避免每次刷新都遮挡整页
-const fetchMails = async () => {
+const fetchMails = async ({ preserveCurrentMail = false } = {}) => {
     if (!settings.value.address) return
     mailLoading.value = true
     try {
@@ -67,7 +78,11 @@ const fetchMails = async () => {
         if (typeof count === 'number') totalCount.value = count;
         if (typeof unreadCount === 'number') setUnreadCount(unreadCount);
         const rawMail = results && results.length > 0 ? results[0] : null
-        currentMail.value = rawMail ? await processItem(rawMail) : null
+        if (preserveCurrentMail && currentMail.value) {
+            if (rawMail?.id === currentMail.value.id) currentMail.value.is_unread = rawMail.is_unread
+        } else {
+            replaceCurrentMail(rawMail ? await processItem(rawMail) : null)
+        }
         mailError.value = ''
     } catch (error) {
         console.error('Failed to fetch mails:', error)
@@ -102,7 +117,7 @@ const deleteMail = async () => {
     try {
         await api.fetch(`/api/mails/${currentMail.value.id}`, { method: 'DELETE' });
         message.success(t('deleteSuccess'));
-        currentMail.value = null;
+        replaceCurrentMail(null);
         await refreshMails({ silent: true });
     } catch (error) {
         console.error('Failed to delete mail:', error);
@@ -111,12 +126,12 @@ const deleteMail = async () => {
 }
 
 // 刷新邮件；silent 用于自动刷新/删除后的刷新，避免重复提示打扰
-const refreshMails = async ({ silent = false } = {}) => {
+const refreshMails = async ({ silent = false, preserveCurrentMail = false } = {}) => {
     if (mailLoading.value) return
     currentPage.value = 1
     currentAutoRefreshInterval.value = 60
     if (!silent) showAccountSettingsCard.value = false
-    await fetchMails()
+    await fetchMails({ preserveCurrentMail })
     if (!silent && !mailError.value) message.success(t('refreshSuccess'))
 }
 
@@ -153,7 +168,7 @@ onMounted(async () => {
         }
 
         if (--currentAutoRefreshInterval.value <= 0) {
-            await refreshMails({ silent: true })
+            await refreshMails({ silent: true, preserveCurrentMail: true })
         }
     }, 1000)
 })
@@ -161,6 +176,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     clearInterval(timer.value)
     clearTimeout(addressCopiedTimer)
+    revokeMailAttachments(currentMail.value)
     clearUnreadBadge()
 })
 </script>

@@ -311,17 +311,20 @@ onMounted(async () => {
                 <n-form>
                     <div v-if="loginMethod === 'password'">
                         <n-form-item-row :label="t('email')" required>
-                            <n-input v-model:value="loginAddress" />
+                            <n-input v-model:value="loginAddress" type="email"
+                                :input-props="{ 'aria-label': t('email'), inputmode: 'email', autocomplete: 'username' }" />
                         </n-form-item-row>
                         <n-form-item-row :label="t('password')" required>
                             <n-input v-model:value="loginPassword" type="password" show-password-on="click"
+                                :input-props="{ 'aria-label': t('password'), autocomplete: 'current-password' }"
                                 @keyup.enter="login" />
                         </n-form-item-row>
                     </div>
 
                     <div v-else>
                         <n-form-item-row :label="t('credential')" required>
-                            <n-input v-model:value="credential" type="textarea" :autosize="{ minRows: 3 }" />
+                            <n-input v-model:value="credential" type="textarea" :autosize="{ minRows: 3 }"
+                                :input-props="{ 'aria-label': t('credential'), spellcheck: false }" />
                         </n-form-item-row>
                     </div>
 

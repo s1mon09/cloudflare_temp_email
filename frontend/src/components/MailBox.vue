@@ -75,6 +75,7 @@ const {
 } = useGlobalState()
 const autoRefreshInterval = ref(configAutoRefreshInterval.value)
 const rawData = ref([])
+const curMail = ref(null)
 const timer = ref(null)
 
 const count = ref(0)
@@ -84,7 +85,7 @@ const loadError = ref(null)
 const refreshLoading = ref(false)
 
 // 已解析邮件缓存：轮询时复用解析结果，只解析新增邮件，避免重复执行 WASM 解析
-const PARSED_MAIL_CACHE_LIMIT = 80
+const PARSED_MAIL_CACHE_LIMIT = 100
 const parsedMailCache = new Map()
 
 const revokeMailAttachments = (mail) => {
@@ -105,8 +106,9 @@ const processMailWithCache = async (item) => {
   const processed = await processItem(item)
   processed.checked = false
   parsedMailCache.set(processed.id, processed)
-  if (parsedMailCache.size > PARSED_MAIL_CACHE_LIMIT) {
-    const oldestId = parsedMailCache.keys().next().value
+  while (parsedMailCache.size > PARSED_MAIL_CACHE_LIMIT) {
+    const oldestId = [...parsedMailCache.keys()].find(id => id !== curMail.value?.id)
+    if (oldestId == null) break
     revokeMailAttachments(parsedMailCache.get(oldestId))
     parsedMailCache.delete(oldestId)
   }
@@ -191,7 +193,6 @@ const nextMail = async () => {
   }
 }
 
-const curMail = ref(null);
 // 移动端抽屉的 show 需要布尔值；curMail 同时承载「选中邮件」与「抽屉开关」，
 // 直接绑定对象会触发 naive-ui 的 show 类型告警，这里用 computed 代理
 const showMailDrawer = computed({
@@ -199,13 +200,30 @@ const showMailDrawer = computed({
   set: (val) => { if (!val) curMail.value = null; }
 });
 
+const { t } = useScopedI18n('components.MailBox')
+
 const multiActionMode = ref(false)
 const showMultiActionDownload = ref(false)
 const showMultiActionDelete = ref(false)
 const multiActionDownloadZip = ref({})
 const multiActionDeleteProgress = ref({ percentage: 0, tip: '0/0' })
-
-const { t } = useScopedI18n('components.MailBox')
+const multiActionDeleteStatus = ref('idle')
+const multiActionDeleteTotal = ref(0)
+const multiActionDeleteFailed = ref(0)
+const multiActionDeleteTitle = computed(() => {
+  if (multiActionDeleteStatus.value === 'running') return t('deleting')
+  if (multiActionDeleteStatus.value === 'success') return t('deleteComplete')
+  if (multiActionDeleteStatus.value === 'partial') {
+    return t('deletePartial', { failed: multiActionDeleteFailed.value, total: multiActionDeleteTotal.value })
+  }
+  if (multiActionDeleteStatus.value === 'error') return t('deleteFailed')
+  return t('delete')
+})
+const multiActionDeleteProgressStatus = computed(() => {
+  if (multiActionDeleteStatus.value === 'success') return 'success'
+  if (multiActionDeleteStatus.value === 'partial' || multiActionDeleteStatus.value === 'error') return 'error'
+  return 'info'
+})
 
 // New-mail browser notifications. Only fires while the tab is in the background,
 // so users get alerted without being spammed while reading.
@@ -497,32 +515,47 @@ const multiActionSelectAll = (checked) => {
 }
 
 const multiActionDeleteMail = async () => {
+  loading.value = true
   try {
-    loading.value = true;
     const selectedMails = data.value.filter((item) => item.checked);
     if (selectedMails.length === 0) {
       message.error(t('pleaseSelectMail'));
       return;
     }
+    multiActionDeleteTotal.value = selectedMails.length
+    multiActionDeleteFailed.value = 0
+    multiActionDeleteStatus.value = 'running'
     multiActionDeleteProgress.value = {
       percentage: 0,
       tip: `0/${selectedMails.length}`
     };
+    showMultiActionDelete.value = true
     for (const [index, mail] of selectedMails.entries()) {
-      await props.deleteMail(mail.id);
-      showMultiActionDelete.value = true;
+      try {
+        const result = await props.deleteMail(mail.id)
+        if (result?.success === false) throw new Error(t('deleteFailed'))
+      } catch {
+        multiActionDeleteFailed.value++
+      }
       multiActionDeleteProgress.value = {
         percentage: Math.floor((index + 1) / selectedMails.length * 100),
         tip: `${index + 1}/${selectedMails.length}`
       };
     }
-    message.success(t("success"));
+    multiActionDeleteStatus.value = multiActionDeleteFailed.value === 0
+      ? 'success'
+      : multiActionDeleteFailed.value === selectedMails.length ? 'error' : 'partial'
+    if (multiActionDeleteFailed.value === 0) {
+      message.success(t("success"));
+    } else {
+      message.error(t('deletePartial', {
+        failed: multiActionDeleteFailed.value,
+        total: selectedMails.length
+      }))
+    }
     await refresh();
-  } catch (error) {
-    message.error(error.message || "error");
   } finally {
-    loading.value = false;
-    showMultiActionDelete.value = true;
+    loading.value = false
   }
 }
 
@@ -640,7 +673,8 @@ onBeforeUnmount(() => {
           </n-button>
         </n-space>
         <div v-if="showFilterInput" class="mail-toolbar-filter">
-          <n-input v-model:value="searchKeyword" :placeholder="t('keywordQueryTip')" clearable />
+          <n-input v-model:value="searchKeyword" :placeholder="t('keywordQueryTip')"
+            :input-props="{ 'aria-label': t('keywordQueryTip') }" clearable />
         </div>
       </div>
       <n-split class="left" direction="horizontal" :max="0.75" :min="0" :resize-trigger-size="8"
@@ -668,8 +702,10 @@ onBeforeUnmount(() => {
                 <template #prefix v-if="multiActionMode">
                   <n-checkbox v-model:checked="row.checked" @click.stop />
                 </template>
-                <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
-                  :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+                <button type="button" class="mail-row-button" @click.stop="() => clickRow(row)">
+                  <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
+                    :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+                </button>
               </n-list-item>
             </n-list>
           </div>
@@ -743,8 +779,10 @@ onBeforeUnmount(() => {
             <template #prefix v-if="multiActionMode">
               <n-checkbox v-model:checked="row.checked" @click.stop />
             </template>
-            <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
-              :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+            <button type="button" class="mail-row-button" @click.stop="() => clickRow(row)">
+              <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
+                :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+            </button>
           </n-list-item>
         </n-list>
       </div>
@@ -767,15 +805,37 @@ onBeforeUnmount(() => {
         </n-button>
       </n-space>
       <div v-if="showFilterInput" style="padding: 0 10px; margin-top: 8px; margin-bottom: 10px;">
-        <n-input v-model:value="searchKeyword"
-          :placeholder="t('keywordQueryTip')" size="small" clearable />
+        <n-input v-model:value="searchKeyword" :placeholder="t('keywordQueryTip')"
+          :input-props="{ 'aria-label': t('keywordQueryTip') }" size="small" clearable />
       </div>
       <div class="mail-list-scroll mail-list-compact">
-        <n-list hoverable clickable>
+        <n-alert v-if="loadError" class="mail-load-error" type="error" :bordered="false">
+          {{ loadError }}
+          <template #action>
+            <n-button size="small" tertiary type="primary" @click="backFirstPageAndRefresh">
+              {{ t('retry') }}
+            </n-button>
+          </template>
+        </n-alert>
+        <div v-if="refreshLoading && data.length === 0" class="mail-list-state">
+          <n-skeleton text :repeat="3" />
+          <n-skeleton text style="width: 60%;" />
+        </div>
+        <n-empty v-else-if="data.length === 0" class="mail-list-state"
+          :description="loadError || t('emptyInbox')">
+          <template #extra>
+            <n-button size="small" tertiary type="primary" @click="backFirstPageAndRefresh">
+              {{ t('refresh') }}
+            </n-button>
+          </template>
+        </n-empty>
+        <n-list v-else hoverable clickable>
           <n-list-item v-for="row in data" v-bind:key="row.id" @click="() => clickRow(row)"
             :class="{ 'mail-list-unread': enableMailReadStatus && row.is_unread === 1 }">
-            <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
-              :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+            <button type="button" class="mail-row-button" @click.stop="() => clickRow(row)">
+              <MailSummary :mail="row" :showEMailTo="showEMailTo" :enableMailReadStatus="enableMailReadStatus"
+                :previewLineClamp="mailListPreviewLineClampValue" :formatTime="formatMailTime" />
+            </button>
           </n-list-item>
         </n-list>
       </div>
@@ -802,10 +862,11 @@ onBeforeUnmount(() => {
         {{ t('downloadMail') + " zip" }}
       </n-button>
     </n-modal>
-    <n-modal v-model:show="showMultiActionDelete" preset="dialog" :title="t('delete') + t('success')"
+    <n-modal v-model:show="showMultiActionDelete" preset="dialog" :title="multiActionDeleteTitle"
       negative-text="OK">
       <n-space justify="center">
-        <n-progress type="circle" status="error" :percentage="multiActionDeleteProgress.percentage">
+        <n-progress type="circle" :status="multiActionDeleteProgressStatus"
+          :percentage="multiActionDeleteProgress.percentage">
           <span style="text-align: center">
             {{ multiActionDeleteProgress.tip }}
           </span>
@@ -892,6 +953,29 @@ onBeforeUnmount(() => {
 
 .mail-list-scroll :deep(.n-list-item__main) {
   min-width: 0;
+}
+
+.mail-row-button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mail-row-button:focus-visible {
+  outline: 2px solid v-bind('themeVars.primaryColor');
+  outline-offset: -2px;
+}
+
+.mail-list-state {
+  padding: 32px 16px;
 }
 
 pre {

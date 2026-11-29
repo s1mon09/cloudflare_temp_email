@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent, onMounted, watch } from 'vue'
+import { defineAsyncComponent, watch } from 'vue'
 import { useScopedI18n } from '@/i18n/app'
 import { useRoute } from 'vue-router'
 
@@ -83,27 +83,17 @@ const saveToS3 = async (mail_id, filename, blob) => {
 }
 
 const mailBoxKey = ref("")
-const mailIdQuery = ref("")
-const showMailIdQuery = ref(false)
+const mailIdQuery = ref(route.query.mail_id ? String(route.query.mail_id) : "")
+const showMailIdQuery = ref(Boolean(route.query.mail_id))
 
 const queryMail = () => {
   mailBoxKey.value = Date.now();
 }
 
-watch(route, () => {
-  if (!route.query.mail_id) {
-    showMailIdQuery.value = false;
-    mailIdQuery.value = "";
-    queryMail();
-  }
-})
-
-onMounted(() => {
-  if (route.query.mail_id) {
-    showMailIdQuery.value = true;
-    mailIdQuery.value = route.query.mail_id;
-    queryMail();
-  }
+watch(() => route.query.mail_id, (mailId) => {
+  showMailIdQuery.value = Boolean(mailId)
+  mailIdQuery.value = mailId ? String(mailId) : ""
+  queryMail()
 })
 </script>
 

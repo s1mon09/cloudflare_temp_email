@@ -20,12 +20,14 @@ const queryMail = () => {
     mailBoxKey.value = Date.now();
 }
 
-const fetchMailData = async (limit, offset) => {
+const fetchMailData = async (limit, offset, keyword) => {
+    const keywordQuery = keyword ? `&keyword=${encodeURIComponent(keyword)}` : ''
     return await api.fetch(
         `/user_api/mails`
         + `?limit=${limit}`
         + `&offset=${offset}`
-        + (addressFilter.value ? `&address=${addressFilter.value}` : '')
+        + keywordQuery
+        + (addressFilter.value ? `&address=${encodeURIComponent(addressFilter.value)}` : '')
     );
 }
 
@@ -63,7 +65,7 @@ onMounted(() => {
     <div style="margin-top: 10px;">
         <n-input-group>
             <n-select v-model:value="addressFilter" :options="addressFilterOptions" clearable
-                :placeholder="t('addressQueryTip')" />
+                :placeholder="t('addressQueryTip')" :input-props="{ 'aria-label': t('addressQueryTip') }" />
             <n-button @click="queryMail" type="primary" tertiary>
                 {{ t('query') }}
             </n-button>

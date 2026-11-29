@@ -1,17 +1,23 @@
 import { Context } from "hono";
 import i18n from "../i18n";
-import { handleMailListQuery } from "../common";
+import { escapeLikePattern, handleMailListQuery } from "../common";
 import { getBooleanValue } from "../utils";
 
 export default {
     getMails: async (c: Context<HonoCustomType>) => {
         const { user_id } = c.get("userPayload");
-        const { address, limit, offset } = c.req.query();
+        const { address, keyword, limit, offset } = c.req.query();
         const filterQuerys = [`ua.user_id = ?`];
         const filterParams = [String(user_id)];
         if (address) {
             filterQuerys.push(`rm.address = ?`);
             filterParams.push(address);
+        }
+        const trimmedKeyword = keyword?.trim();
+        if (trimmedKeyword) {
+            const pattern = escapeLikePattern(trimmedKeyword);
+            filterQuerys.push(`(rm.source LIKE ? ESCAPE '\\' or rm.raw LIKE ? ESCAPE '\\')`);
+            filterParams.push(pattern, pattern);
         }
         const fromQuery = ` FROM users_address ua`
             + ` JOIN address a ON a.id = ua.address_id`

@@ -262,7 +262,7 @@ print(response.json())  # {"success": True}
 
 ### 用户邮件列表
 
-支持 `address` 过滤
+支持 `address` 和 `keyword` 过滤；`keyword` 对发件人和原始邮件内容进行模糊匹配。
 
 ```python
 import requests
@@ -273,7 +273,9 @@ querystring = {
     "limit":"20",
     "offset":"0",
     # address 为可选参数
-    "address":"xxxx@awsl.uk"
+    "address":"xxxx@awsl.uk",
+    # keyword 为可选参数
+    "keyword":"验证码"
 }
 
 headers = {
@@ -288,4 +290,4 @@ print(response.json())
 
 **注意**：`/user_api/mails` 同样返回原始 RFC822 内容；请在客户端解析后提取 `subject`、`text`、`html`。
 
-**注意**：后端 API 已移除关键词过滤功能。如需按内容过滤邮件，请使用前端界面的过滤输入框，该功能可过滤当前显示的页面。
+**注意**：`keyword` 仅过滤服务端当前查询结果，分页参数与 `address` 过滤可同时使用。

@@ -35,6 +35,10 @@
 
 ### Improvements
 
+- fix: |Inbox| Keep attachment URLs valid for 100-mail pages, report partial batch-delete failures accurately, and add mobile loading and empty states
+- fix: |UX| Open mails with Enter/Space, add accessible names to login and search controls, and stop simple-mode auto-refresh from interrupting reading
+- fix: |Mail Lookup| Refresh details when the mail deep-link ID changes and restore server-side keyword filtering in the user center
+
 - fix: |Stability| When an old tab requests a lazy-loaded asset that no longer exists after a deploy, the page reloads once automatically instead of showing a blank screen
 
 - perf: |Inbox| Incremental polling now fetches the latest mail id and total count in one D1 query, so an unchanged poll costs only two queries

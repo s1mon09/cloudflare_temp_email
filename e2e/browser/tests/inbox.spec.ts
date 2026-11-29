@@ -127,6 +127,92 @@ test.describe('Inbox Browser Flow', () => {
   });
 });
 
+test.describe('Inbox accessibility and deep links', () => {
+  test('mail rows open with Enter and Space', async ({ page }) => {
+    const api = await apiRequest.newContext();
+    let jwt: string | undefined;
+    try {
+      const mailbox = await createTestAddress(api, 'inbox-keyboard');
+      jwt = mailbox.jwt;
+      const subject = `Keyboard mail ${Date.now()}`;
+      await seedTestMail(api, mailbox.address, { subject, text: 'Keyboard readable body.' });
+      await page.goto(`${FRONTEND_URL}/en/?jwt=${jwt}`);
+
+      const rowButton = page.getByRole('button', { name: subject });
+      await expect(rowButton).toBeVisible({ timeout: 10_000 });
+      await rowButton.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { name: subject }).first()).toBeVisible();
+
+      await page.reload();
+      await expect(rowButton).toBeVisible({ timeout: 10_000 });
+      await rowButton.focus();
+      await page.keyboard.press('Space');
+      await expect(page.getByRole('heading', { name: subject }).first()).toBeVisible();
+    } finally {
+      try {
+        if (jwt) await deleteAddress(api, jwt);
+      } finally {
+        await api.dispose();
+      }
+    }
+  });
+
+  test('changing mail_id in the route refreshes the open email', async ({ page }) => {
+    const api = await apiRequest.newContext();
+    let jwt: string | undefined;
+    try {
+      const mailbox = await createTestAddress(api, 'inbox-deep-link');
+      jwt = mailbox.jwt;
+      const firstSubject = `Deep link first ${Date.now()}`;
+      const secondSubject = `Deep link second ${Date.now()}`;
+      await seedTestMail(api, mailbox.address, { subject: firstSubject, text: 'First body.' });
+      await seedTestMail(api, mailbox.address, { subject: secondSubject, text: 'Second body.' });
+      const listResponse = await api.get(`${WORKER_URL}/api/mails?limit=2&offset=0`, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      });
+      const { results } = await listResponse.json();
+      const firstId = results.find((mail: { subject: string }) => mail.subject === firstSubject).id;
+      const secondId = results.find((mail: { subject: string }) => mail.subject === secondSubject).id;
+
+      await page.goto(`${FRONTEND_URL}/en/?jwt=${jwt}&mail_id=${firstId}`);
+      await expect(page.getByRole('heading', { name: firstSubject }).first()).toBeVisible({ timeout: 10_000 });
+      await page.evaluate((mailId) => {
+        const url = new URL(window.location.href)
+        url.searchParams.set('mail_id', String(mailId))
+        window.history.pushState({}, '', url)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      }, secondId);
+      await expect(page.getByRole('heading', { name: secondSubject }).first()).toBeVisible({ timeout: 10_000 });
+    } finally {
+      try {
+        if (jwt) await deleteAddress(api, jwt);
+      } finally {
+        await api.dispose();
+      }
+    }
+  });
+
+  test('mobile empty inbox shows a refresh action', async ({ page }) => {
+    const api = await apiRequest.newContext();
+    let jwt: string | undefined;
+    try {
+      const mailbox = await createTestAddress(api, 'inbox-mobile-empty');
+      jwt = mailbox.jwt;
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${FRONTEND_URL}/en/?jwt=${jwt}`);
+      await expect(page.getByText('Your inbox is empty')).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole('button', { name: 'Refresh', exact: true }).last()).toBeVisible();
+    } finally {
+      try {
+        if (jwt) await deleteAddress(api, jwt);
+      } finally {
+        await api.dispose();
+      }
+    }
+  });
+});
+
 for (const layout of [
   { name: 'desktop split', width: 1360, listView: false },
   { name: 'desktop list', width: 1360, listView: true },
