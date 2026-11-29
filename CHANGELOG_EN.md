@@ -53,6 +53,8 @@
 
 - perf: |First Load| Lazy-load the user page, inbox, and mail parser, and load locale messages on demand, reducing the initial main bundle from about 611KB to about 240KB
 
+- perf: |First Load| Stop forcing all of Naive UI into one vendor chunk so it follows actual entry and async-route usage, and lazy-load FingerprintJS on demand; production first-load JS preloads drop from about 437.8KB gzip to about 364.4KB, saving about 73.4KB (16.8%)
+
 - fix: |UX| Use request counting plus a 300ms delay for the global loading overlay, fixing early dismissal with concurrent requests; inbox refresh no longer covers the whole page while parsing mail
 
 - perf: |Inbox| Cache parsed mails so automatic polling only parses newly arrived mail, reducing repeated WASM parsing

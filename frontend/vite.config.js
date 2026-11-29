@@ -15,10 +15,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // 按依赖拆分 vendor，改善缓存命中与并行加载；
-        // 仅按已进入依赖图的模块归类，避免把整包（如 naive-ui）强制打入初始包。
+        // Naive UI 不强制合并为单一 vendor，按实际入口与异步路由拆分，避免首屏预加载整库。
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
-          if (id.includes('node_modules/naive-ui/')) return 'vendor-naive'
           if (id.includes('node_modules/@vueuse/')) return 'vendor-vueuse'
           if (id.includes('node_modules/@unhead/')) return 'vendor-unhead'
           if (id.includes('node_modules/@fingerprintjs/')) return 'vendor-fingerprint'
